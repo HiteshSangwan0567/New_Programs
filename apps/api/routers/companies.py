@@ -113,10 +113,10 @@ def get_company(
 ) -> dict:
     pg = get_postgres_repo(get_settings().database_url)
     if pg is not None:
-        comp = pg.get_company(company_id, ctx.organisation_id)
+        comp = pg.get_company_full(company_id, ctx.organisation_id)
         if not comp:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
-        return {**comp, "experience": [], "certifications": [], "documents": []}
+        return comp
     comp = _require_company(company_id, ctx.organisation_id)
     store = get_store()
     exps = [
@@ -144,6 +144,17 @@ def update_company(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        updated = pg.update_company(
+            company_id=company_id,
+            organisation_id=ctx.organisation_id,
+            actor_user_id=ctx.user.user_id,
+            updates=body.model_dump(exclude_unset=True),
+        )
+        if not updated:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        return updated
     store = get_store()
     with store.lock:
         comp = _require_company(company_id, ctx.organisation_id)
@@ -168,6 +179,15 @@ def add_experience(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        if not pg.get_company(company_id, ctx.organisation_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        return pg.add_company_experience(
+            organisation_id=ctx.organisation_id,
+            company_id=company_id,
+            data=body.model_dump(mode="json"),
+        )
     _require_company(company_id, ctx.organisation_id)
     store = get_store()
     exp_id = store.new_id()
@@ -189,6 +209,13 @@ def delete_experience(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        if not pg.delete_company_experience(
+            organisation_id=ctx.organisation_id, company_id=company_id, exp_id=exp_id
+        ):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Experience record not found.")
+        return {"deleted": True, "id": exp_id}
     _require_company(company_id, ctx.organisation_id)
     store = get_store()
     exp = store.experiences.get(exp_id)
@@ -205,6 +232,15 @@ def add_certification(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        if not pg.get_company(company_id, ctx.organisation_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        return pg.add_company_certification(
+            organisation_id=ctx.organisation_id,
+            company_id=company_id,
+            data=body.model_dump(mode="json"),
+        )
     _require_company(company_id, ctx.organisation_id)
     store = get_store()
     cert_id = store.new_id()
@@ -227,11 +263,15 @@ def create_upload_url(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
-    _require_company(company_id, ctx.organisation_id)
-    store = get_store()
     settings = get_settings()
+    pg = get_postgres_repo(settings.database_url)
+    if pg is not None:
+        if not pg.get_company(company_id, ctx.organisation_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+    else:
+        _require_company(company_id, ctx.organisation_id)
+    store = get_store()
     storage_path = f"{ctx.organisation_id}/{company_id}/{store.new_id()}-{_safe_filename(body.file_name)}"
-    # Honest boundary: do not mint fake public URLs when Supabase Storage is unconfigured.
     if not settings.supabase_url:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
@@ -247,7 +287,7 @@ def create_upload_url(
         "storage_path": storage_path,
         "expires_in_seconds": 300,
         "upload_url": None,
-        "note": "Wire Supabase Python Storage create_signed_upload_url in Milestone 2 cloud integration.",
+        "note": "Wire Supabase Python Storage create_signed_upload_url in cloud deployment.",
     }
 
 
@@ -258,13 +298,23 @@ def register_document_metadata(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
-    _require_company(company_id, ctx.organisation_id)
     expected_prefix = f"{ctx.organisation_id}/{company_id}/"
     if not body.storage_path.startswith(expected_prefix) or ".." in body.storage_path:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="storage_path must be scoped strictly under caller organisation/company prefix.",
         )
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        if not pg.get_company(company_id, ctx.organisation_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        return pg.register_company_document(
+            organisation_id=ctx.organisation_id,
+            company_id=company_id,
+            uploaded_by=ctx.user.user_id,
+            data=body.model_dump(mode="json"),
+        )
+    _require_company(company_id, ctx.organisation_id)
     store = get_store()
     doc_id = store.new_id()
     record = {
@@ -292,19 +342,32 @@ def get_document_signed_url(
     doc_id: str,
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
-    _require_company(company_id, ctx.organisation_id)
-    store = get_store()
-    doc = store.company_documents.get(doc_id)
-    if not doc or doc["company_id"] != company_id or doc["organisation_id"] != ctx.organisation_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
-    store.log_audit(
-        organisation_id=ctx.organisation_id,
-        actor_user_id=ctx.user.user_id,
-        action="company_document.signed_url_requested",
-        resource_type="company_document",
-        resource_id=doc_id,
-    )
     settings = get_settings()
+    pg = get_postgres_repo(settings.database_url)
+    if pg is not None:
+        doc = pg.get_company_document(doc_id, company_id, ctx.organisation_id)
+        if not doc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+        pg.log_audit(
+            organisation_id=ctx.organisation_id,
+            actor_user_id=ctx.user.user_id,
+            action="company_document.signed_url_requested",
+            resource_type="company_document",
+            resource_id=doc_id,
+        )
+    else:
+        _require_company(company_id, ctx.organisation_id)
+        store = get_store()
+        doc = store.company_documents.get(doc_id)
+        if not doc or doc["company_id"] != company_id or doc["organisation_id"] != ctx.organisation_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+        store.log_audit(
+            organisation_id=ctx.organisation_id,
+            actor_user_id=ctx.user.user_id,
+            action="company_document.signed_url_requested",
+            resource_type="company_document",
+            resource_id=doc_id,
+        )
     if not settings.supabase_url:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,

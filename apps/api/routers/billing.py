@@ -40,14 +40,17 @@ def create_billing_checkout(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, {MemberRole.OWNER, MemberRole.ADMIN})
-    store = get_store()
-    plan = store.plans.get(body.plan_code)
+    settings = get_settings()
+    pg = get_postgres_repo(settings.database_url)
+    if pg is not None:
+        plan = next((p for p in pg.list_plans() if p["code"] == body.plan_code), None)
+    else:
+        plan = get_store().plans.get(body.plan_code)
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found.")
 
     # Never trust client-supplied prices; calculate strictly server-side from catalog.
     amount_inr = plan["annual_price"] if body.billing_cycle == "annual" else plan["monthly_price"]
-    settings = get_settings()
     if not settings.razorpay_key_id:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,

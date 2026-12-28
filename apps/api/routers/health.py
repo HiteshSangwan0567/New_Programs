@@ -30,7 +30,7 @@ def health_check() -> dict:
         "service": settings.app_name,
         "version": settings.version,
         "env": settings.app_env,
-        "milestone": 8,
+        "milestone": 9,
         "storage_mode": storage_mode,
         "database": db_status,
         "demo_data_enabled": settings.enable_demo_data,

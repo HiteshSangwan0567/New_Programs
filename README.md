@@ -52,13 +52,18 @@ These defaults reflect the recommended blueprint configuration and can be adjust
   - Live integration test suite ([test_postgres_integration.py](apps/api/tests/test_postgres_integration.py)) wired into GitHub Actions CI against `pgvector/pgvector:pg16` (green on `c045969`).
   - Standalone multi-stage [apps/web/Dockerfile](apps/web/Dockerfile) and full-stack [docker-compose.yml](docker-compose.yml) (`--profile full`).
 - **Milestone 8 (Complete — live FastAPI → PostgreSQL routing & HTTP E2E):**
-  - Setting `DATABASE_URL` automatically switches `/health`, `/auth/*`, `/companies` (create/list/get/match), `/tenders` (real `search_vector` FTS + gated detail), `/tenders/{id}/save`, `/saved-tenders`, `/billing/plans`, `/webhooks/razorpay`, and `TenantContext` guards to `postgres_live` mode.
-  - Verified end-to-end against live `uvicorn` + Docker `pgvector/pgvector:pg16` (health, plans, FTS, anon gating, cross-tenant `403`, persisted match, auto-checklist save, auth unlock).
+  - Setting `DATABASE_URL` automatically switches core auth, discovery, matching, saved tenders, billing, and tenant-context routes to `postgres_live` mode.
+  - Verified end-to-end against live `uvicorn` + Docker `pgvector/pgvector:pg16`.
+- **Milestone 9 (Complete — 48/48 Postgres-wired routes, production guard & full live E2E):**
+  - Added [postgres_ops.py](apps/api/services/postgres_ops.py) (`PostgresOpsMixin`) and completed PostgreSQL wiring across all remaining API routes: organisations & members, company updates/experience/certifications/document metadata, tender docs/events/saved searches, AI extraction & usage metering, matches/assessments/evidence overrides, saved-tender/checklist updates, calendar, subscription usage, notifications inbox/read/preferences, billing checkout plan lookup, and admin source/run/dedup QA routes.
+  - Persisted `eligibility_evidence` rows in [postgres_store.py](apps/api/services/postgres_store.py) and added full SQL discovery filters (`exclude`, `procurement_type`, `source_code`, `ref_no`, `min_value`, `max_value`, `tender_status`, `sort`).
+  - Added fail-closed `APP_ENV=production` guard in [main.py](apps/api/main.py) refusing startup without `DATABASE_URL`.
+  - Fixed GitHub Actions CI `python-and-specs` dependency install in [.github/workflows/ci.yml](.github/workflows/ci.yml) to install `apps/api/requirements.txt` (including `psycopg`).
+  - Verified: `make check` (`38 passed, 1 skipped`), `test_postgres_integration.py` (`1 passed`), and full live `uvicorn` + Postgres 16 HTTP E2E across all domains including cross-tenant `404`, non-admin `403`, webhook HMAC + replay idempotency, and honest `501` unconfigured storage/Razorpay guards.
 - **External Go-Live Prerequisites (outside repo):**
   - Legal/ToS verification before enabling CPPP & Maharashtra eTender connectors (`docs/04_DATA_SOURCE_REGISTER.md`).
   - Provisioning Supabase Auth JWKS/SSR + private Storage buckets, `LLM_API_KEY`, `RESEND_API_KEY`, and `RAZORPAY_*` secrets.
-  - Completing remaining secondary PostgreSQL route adapters (experience/certs/docs/admin/notifications/overrides) before removing `in_memory_demo` fallback in production.
-  - Curating 100 permitted gold-standard PDFs and completing Privacy Policy / Terms / DPDP legal review before accepting payments.
+  - Curating 100 permitted gold-standard PDFs and completing Privacy Policy / Terms / DPDP legal review (and employment/IP separation review) before accepting payments.
 
 ## Repository Layout
 

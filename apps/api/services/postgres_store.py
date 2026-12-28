@@ -23,6 +23,7 @@ from apps.api.schemas.eligibility import (
     TenderRequirementInput,
     TenderSnapshot,
 )
+from apps.api.services.postgres_ops import PostgresOpsMixin
 
 
 def _iso(val: Any) -> str | None:
@@ -37,7 +38,7 @@ def _float_or_none(val: Any) -> float | None:
     return float(val) if val is not None else None
 
 
-class PostgresRepository:
+class PostgresRepository(PostgresOpsMixin):
     """Parameterized psycopg v3 repository mirroring BidSutra's AppStore contracts."""
 
     def __init__(self, database_url: str) -> None:
@@ -280,10 +281,18 @@ class PostgresRepository:
         self,
         *,
         q: str | None = None,
+        exclude: str | None = None,
         sector: str | None = None,
         region_code: str | None = None,
+        procurement_type: str | None = None,
+        source_code: str | None = None,
+        ref_no: str | None = None,
+        min_value: float | None = None,
+        max_value: float | None = None,
+        tender_status: str | None = None,
         include_demo: bool = True,
         deadline_days: int | None = None,
+        sort: str = "deadline_asc",
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
@@ -298,6 +307,24 @@ class PostgresRepository:
         if region_code:
             clauses.append("lower(t.region_code) = lower(%s)")
             params.append(region_code)
+        if procurement_type:
+            clauses.append("lower(t.procurement_type) = lower(%s)")
+            params.append(procurement_type)
+        if source_code:
+            clauses.append("lower(ds.code) = lower(%s)")
+            params.append(source_code)
+        if ref_no:
+            clauses.append("t.reference_no ILIKE %s")
+            params.append(f"%{ref_no}%")
+        if tender_status:
+            clauses.append("lower(t.status) = lower(%s)")
+            params.append(tender_status)
+        if min_value is not None:
+            clauses.append("t.estimated_value >= %s")
+            params.append(min_value)
+        if max_value is not None:
+            clauses.append("t.estimated_value <= %s")
+            params.append(max_value)
         if deadline_days is not None:
             now = datetime.now(UTC)
             clauses.append("t.submission_deadline_at BETWEEN %s AND %s")
@@ -305,12 +332,33 @@ class PostgresRepository:
         if q:
             clauses.append("t.search_vector @@ websearch_to_tsquery('english', %s)")
             params.append(q)
+        if exclude:
+            for term in exclude.replace(",", " ").split():
+                if term:
+                    clauses.append(
+                        "NOT (coalesce(t.title, '') || ' ' || coalesce(t.description, '')) ILIKE %s"
+                    )
+                    params.append(f"%{term}%")
 
+        order_map = {
+            "value_desc": "t.estimated_value DESC NULLS LAST",
+            "published_desc": "t.published_at DESC NULLS LAST",
+            "deadline_asc": "t.submission_deadline_at ASC NULLS LAST",
+        }
+        order_sql = order_map.get(sort, "t.submission_deadline_at ASC NULLS LAST")
         where_sql = " AND ".join(clauses)
         offset = (page - 1) * page_size
 
         with self._connect() as conn, conn.cursor() as cur:
-            cur.execute(f"SELECT count(*)::int AS total FROM public.tenders t WHERE {where_sql}", params)
+            cur.execute(
+                f"""
+                SELECT count(*)::int AS total
+                FROM public.tenders t
+                JOIN public.data_sources ds ON ds.id = t.primary_source_id
+                WHERE {where_sql}
+                """,
+                params,
+            )
             count_row = cur.fetchone()
             total = count_row["total"] if count_row else 0
 
@@ -325,7 +373,7 @@ class PostgresRepository:
                 JOIN public.data_sources ds ON ds.id = t.primary_source_id
                 LEFT JOIN public.buyers b ON b.id = t.buyer_id
                 WHERE {where_sql}
-                ORDER BY t.submission_deadline_at ASC NULLS LAST
+                ORDER BY {order_sql}
                 LIMIT %s OFFSET %s
                 """,
                 [*params, page_size, offset],
@@ -697,6 +745,16 @@ class PostgresRepository:
                     is_demo,
                 ),
             )
+            for r in result.get("results", []):
+                cur.execute(
+                    """
+                    INSERT INTO public.eligibility_evidence (
+                        organisation_id, assessment_id, requirement_id, status, rationale
+                    ) VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (assessment_id, requirement_id) DO NOTHING
+                    """,
+                    (organisation_id, assessment_id, r["requirement_id"], r["status"], r["rationale"]),
+                )
             conn.commit()
             return assessment_id
 

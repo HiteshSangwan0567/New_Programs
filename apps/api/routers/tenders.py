@@ -100,13 +100,21 @@ def search_tenders(
 ) -> dict:
     """Public/authenticated discovery with phrase/exclusion search and facet filters."""
     pg = get_postgres_repo(get_settings().database_url)
-    if pg is not None and not exclude and not ref_no and min_value is None and max_value is None:
+    if pg is not None:
         pg_res = pg.search_tenders(
             q=q,
+            exclude=exclude,
             sector=sector,
             region_code=state,
+            procurement_type=procurement_type,
+            source_code=source_code,
+            ref_no=ref_no,
+            min_value=min_value,
+            max_value=max_value,
+            tender_status=tender_status,
             include_demo=include_demo,
             deadline_days=deadline_days,
+            sort=sort,
             page=page,
             page_size=page_size,
         )
@@ -219,6 +227,12 @@ def get_tender_documents(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> dict:
     _ = user
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        res = pg.get_tender_documents(tender_id)
+        if not res:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tender not found.")
+        return res
     store = get_store()
     tender = store.tenders.get(tender_id)
     if not tender:
@@ -238,6 +252,12 @@ def get_tender_events(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> dict:
     _ = user
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        res = pg.get_tender_events(tender_id)
+        if not res:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tender not found.")
+        return res
     store = get_store()
     if tender_id not in store.tenders:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tender not found.")
@@ -251,6 +271,13 @@ def create_saved_search(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, {MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER})
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        return pg.create_saved_search(
+            organisation_id=ctx.organisation_id,
+            user_id=ctx.user.user_id,
+            data=body.model_dump(),
+        )
     store = get_store()
     sid = store.new_id()
     record = {
@@ -266,6 +293,10 @@ def create_saved_search(
 
 @router.get("/saved-searches")
 def list_saved_searches(ctx: Annotated[TenantContext, Depends(get_tenant_context)]) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        items = pg.list_saved_searches(ctx.organisation_id)
+        return {"items": items, "total": len(items)}
     store = get_store()
     items = [s for s in store.saved_searches.values() if s["organisation_id"] == ctx.organisation_id]
     return {"items": items, "total": len(items)}

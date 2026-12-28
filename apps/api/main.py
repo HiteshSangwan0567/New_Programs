@@ -22,12 +22,16 @@ from apps.api.routers import (
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.app_env.lower() == "production" and not settings.database_url:
+        raise RuntimeError(
+            "DATABASE_URL is required when APP_ENV=production; refusing in_memory_demo fallback."
+        )
     application = FastAPI(
         title=f"{settings.app_name} API",
         version=settings.version,
         description=(
             "BidSutra — Indian Tender Intelligence & Bid Readiness SaaS API. "
-            "48/48 documented endpoints implemented through Milestone 6."
+            "Milestone 9: 48/48 API operations wired to PostgreSQL + fail-closed production guard."
         ),
     )
     application.add_middleware(

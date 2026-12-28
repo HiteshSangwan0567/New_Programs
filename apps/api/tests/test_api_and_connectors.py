@@ -38,7 +38,7 @@ def test_health_payload() -> None:
     payload = health_check()
     assert payload["status"] == "ok"
     assert payload["service"] == "BidSutra"
-    assert payload["milestone"] == 8
+    assert payload["milestone"] == 9
     assert payload["storage_mode"] in {"in_memory_demo", "postgres_live", "postgres_configured"}
 
 
@@ -58,3 +58,12 @@ def test_connectors_fail_closed_before_compliance_approval() -> None:
         MaharashtraConnector().fetch_recent_tenders()
     with pytest.raises(SourceAccessPendingError):
         CpppConnector(enabled=True, compliance_approved=False).check_tender_updates("123")
+
+
+def test_production_env_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    from apps.api.main import create_app
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="DATABASE_URL is required"):
+        create_app()

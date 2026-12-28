@@ -100,6 +100,18 @@ def list_company_matches(
     decision: str | None = None,
     min_score: float | None = Query(default=None, ge=0, le=100),
 ) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        if not pg.get_company(company_id, ctx.organisation_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        items = pg.list_company_matches(
+            organisation_id=ctx.organisation_id,
+            company_id=company_id,
+            decision=decision,
+            min_score=min_score,
+        )
+        return {"items": items, "total": len(items)}
+
     store = get_store()
     if not store.build_company_snapshot(company_id, ctx.organisation_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
@@ -123,6 +135,13 @@ def get_assessment(
     assessment_id: str,
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        row = pg.get_assessment_detail(assessment_id, ctx.organisation_id)
+        if not row:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found.")
+        return row
+
     store = get_store()
     row = store.assessments.get(assessment_id)
     if not row or row["organisation_id"] != ctx.organisation_id:
@@ -138,6 +157,26 @@ def override_assessment_evidence(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        existing = pg.get_assessment_detail(assessment_id, ctx.organisation_id)
+        if not existing:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found.")
+        override_entry = pg.override_evidence(
+            assessment_id=assessment_id,
+            requirement_id=requirement_id,
+            organisation_id=ctx.organisation_id,
+            actor_user_id=ctx.user.user_id,
+            override_status=str(body.override_status),
+            note=body.note,
+        )
+        if not override_entry:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Requirement not found in assessment.",
+            )
+        return {"assessment_id": assessment_id, "override": override_entry}
+
     store = get_store()
     row = store.assessments.get(assessment_id)
     if not row or row["organisation_id"] != ctx.organisation_id:
@@ -270,6 +309,16 @@ def update_saved_tender(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        updated = pg.update_saved_tender(
+            saved_id=saved_id,
+            organisation_id=ctx.organisation_id,
+            updates=body.model_dump(exclude_unset=True),
+        )
+        if not updated:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved tender not found.")
+        return updated
     store = get_store()
     row = store.saved_tenders.get(saved_id)
     if not row or row["organisation_id"] != ctx.organisation_id:
@@ -283,6 +332,12 @@ def get_saved_checklist(
     saved_id: str,
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        items = pg.get_saved_checklist(saved_id, ctx.organisation_id)
+        if items is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved tender not found.")
+        return {"saved_tender_id": saved_id, "items": items, "total": len(items)}
     store = get_store()
     row = store.saved_tenders.get(saved_id)
     if not row or row["organisation_id"] != ctx.organisation_id:
@@ -299,6 +354,17 @@ def update_checklist_item(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        updated = pg.update_checklist_item(
+            saved_id=saved_id,
+            item_id=item_id,
+            organisation_id=ctx.organisation_id,
+            updates=body.model_dump(exclude_unset=True, mode="json"),
+        )
+        if not updated:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Checklist item not found.")
+        return updated
     store = get_store()
     row = store.saved_tenders.get(saved_id)
     if not row or row["organisation_id"] != ctx.organisation_id:
@@ -312,8 +378,12 @@ def update_checklist_item(
 
 @router.get("/calendar")
 def get_calendar_events(ctx: Annotated[TenantContext, Depends(get_tenant_context)]) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        entries = pg.get_calendar_events(ctx.organisation_id)
+        return {"items": entries, "total": len(entries)}
     store = get_store()
-    entries: list[dict] = []
+    entries = []
     for s in store.saved_tenders.values():
         if s["organisation_id"] != ctx.organisation_id:
             continue
@@ -364,6 +434,10 @@ def list_billing_plans() -> dict:
 
 @router.get("/billing/subscription")
 def get_org_subscription(ctx: Annotated[TenantContext, Depends(get_tenant_context)]) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        detail = pg.get_org_subscription_detail(ctx.organisation_id)
+        return {**detail, "plan": pg.get_plan_for_org(ctx.organisation_id)}
     store = get_store()
     sub = store.subscriptions.get(ctx.organisation_id)
     plan = store.get_plan_for_org(ctx.organisation_id)
