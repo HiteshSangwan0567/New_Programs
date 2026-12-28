@@ -1,0 +1,26 @@
+-- BidSutra Milestone 2: Standalone PostgreSQL 16 + pgvector local dev stack
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: bidsutra-postgres
+    environment:
+      POSTGRES_DB: bidsutra
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - bidsutra_pgdata:/var/lib/postgresql/data
+      - ./database/dev_auth_shim.sql:/docker-entrypoint-initdb.d/01_auth_shim.sql:ro
+      - ./database/migrations/0001_initial_schema.sql:/docker-entrypoint-initdb.d/02_schema.sql:ro
+      - ./database/migrations/0002_rls_policies.sql:/docker-entrypoint-initdb.d/03_rls.sql:ro
+      - ./database/seed/001_seed_plans_and_sources.sql:/docker-entrypoint-initdb.d/04_seed_ref.sql:ro
+      - ./database/seed/002_dev_demo_data.sql:/docker-entrypoint-initdb.d/05_seed_demo.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bidsutra"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  bidsutra_pgdata:

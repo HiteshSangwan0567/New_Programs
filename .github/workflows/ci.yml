@@ -1,0 +1,65 @@
+name: BidSutra CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  python-and-specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --upgrade pip && pip install fastapi pydantic uvicorn pytest ruff
+      - run: python3 scripts/validate_specs.py
+      - run: ruff check apps/api connectors workers scripts
+      - run: python3 -m pytest -v
+
+  postgres-rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: bidsutra
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bidsutra"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply schema, RLS, seeds, and run isolation suite
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/dev_auth_shim.sql
+          psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/migrations/0001_initial_schema.sql
+          psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/migrations/0002_rls_policies.sql
+          psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/seed/001_seed_plans_and_sources.sql
+          psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/seed/002_dev_demo_data.sql
+          psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/tests/test_rls_isolation.sql
+
+  web-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build

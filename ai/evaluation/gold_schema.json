@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BidSutra Gold-Standard Evaluation Record",
+  "type": "object",
+  "required": ["doc_id", "sector", "source_code", "is_permitted_sample", "verified_by", "ground_truth"],
+  "properties": {
+    "doc_id": { "type": "string" },
+    "sector": { "type": "string", "enum": ["it_software", "consultancy", "civil_infra"] },
+    "source_code": { "type": "string" },
+    "is_permitted_sample": { "type": "boolean" },
+    "verified_by": { "type": "string" },
+    "ground_truth": {
+      "type": "object",
+      "required": ["title", "submission_deadline", "emd", "minimum_turnover", "similar_projects", "mandatory_certifications", "document_checklist", "corrigendum_changes"],
+      "properties": {
+        "title": { "type": ["string", "null"] },
+        "submission_deadline": { "type": ["string", "null"] },
+        "emd": { "type": ["number", "null"] },
+        "estimated_value": { "type": ["number", "null"] },
+        "minimum_turnover": { "type": ["object", "null"] },
+        "similar_projects": { "type": ["object", "null"] },
+        "mandatory_certifications": { "type": "array", "items": { "type": "string" } },
+        "document_checklist": { "type": "array", "items": { "type": "string" } },
+        "corrigendum_changes": { "type": "array", "items": { "type": "object" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "version": "1.0.0",
+  "dimension_weights": {
+    "financial": 25,
+    "technical_experience": 25,
+    "sector_alignment": 15,
+    "geographical": 10,
+    "certifications": 10,
+    "human_resources": 10,
+    "other": 5
+  },
+  "categories": {
+    "financial": {
+      "label": "Financial Eligibility",
+      "subcategories": ["turnover", "net_worth", "solvency", "liquidity", "profitability"],
+      "scoring_dimension": "financial"
+    },
+    "experience": {
+      "label": "Experience & Past Performance",
+      "subcategories": ["similar_work", "project_value", "client_type", "vintage"],
+      "scoring_dimension": "technical_experience"
+    },
+    "legal": {
+      "label": "Legal & Statutory Registrations",
+      "subcategories": ["registration", "tax", "entity_type"],
+      "scoring_dimension": "other"
+    },
+    "technical": {
+      "label": "Technical Capabilities & Certifications",
+      "subcategories": ["certification", "authorization", "tech_stack", "security"],
+      "scoring_dimension": "certifications"
+    },
+    "human_resources": {
+      "label": "Human Resources & Key Experts",
+      "subcategories": ["team_size", "experts", "qualifications"],
+      "scoring_dimension": "human_resources"
+    },
+    "geography": {
+      "label": "Geographical Presence",
+      "subcategories": ["local_presence", "jurisdiction"],
+      "scoring_dimension": "geographical"
+    },
+    "operational": {
+      "label": "Operational Infrastructure",
+      "subcategories": ["facilities", "equipment", "delivery_center"],
+      "scoring_dimension": "other"
+    },
+    "commercial": {
+      "label": "Commercial & Bid Security",
+      "subcategories": ["security", "fee", "exemption"],
+      "scoring_dimension": "other"
+    },
+    "compliance": {
+      "label": "Compliance & Declarations",
+      "subcategories": ["declaration", "conflict_of_interest", "local_content"],
+      "scoring_dimension": "other"
+    }
+  },
+  "codes": [
+    { "code": "fin.avg_annual_turnover", "category": "financial", "subcategory": "turnover", "scoring_dimension": "financial", "default_is_mandatory": true },
+    { "code": "fin.annual_turnover", "category": "financial", "subcategory": "turnover", "scoring_dimension": "financial", "default_is_mandatory": true },
+    { "code": "fin.consultancy_turnover", "category": "financial", "subcategory": "turnover", "scoring_dimension": "financial", "default_is_mandatory": true },
+    { "code": "fin.net_worth", "category": "financial", "subcategory": "net_worth", "scoring_dimension": "financial", "default_is_mandatory": true },
+    { "code": "fin.solvency", "category": "financial", "subcategory": "solvency", "scoring_dimension": "financial", "default_is_mandatory": false },
+    { "code": "exp.similar_projects_count", "category": "experience", "subcategory": "similar_work", "scoring_dimension": "technical_experience", "default_is_mandatory": true },
+    { "code": "exp.similar_project_value", "category": "experience", "subcategory": "project_value", "scoring_dimension": "technical_experience", "default_is_mandatory": true },
+    { "code": "exp.govt_experience", "category": "experience", "subcategory": "client_type", "scoring_dimension": "technical_experience", "default_is_mandatory": false },
+    { "code": "exp.years_operation", "category": "experience", "subcategory": "vintage", "scoring_dimension": "technical_experience", "default_is_mandatory": true },
+    { "code": "leg.incorporation", "category": "legal", "subcategory": "registration", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "leg.gst", "category": "legal", "subcategory": "tax", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "leg.pan", "category": "legal", "subcategory": "tax", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "tech.iso_9001", "category": "technical", "subcategory": "certification", "scoring_dimension": "certifications", "default_is_mandatory": false },
+    { "code": "tech.iso_27001", "category": "technical", "subcategory": "certification", "scoring_dimension": "certifications", "default_is_mandatory": false },
+    { "code": "tech.cmmi", "category": "technical", "subcategory": "certification", "scoring_dimension": "certifications", "default_is_mandatory": false },
+    { "code": "tech.oem_maf", "category": "technical", "subcategory": "authorization", "scoring_dimension": "certifications", "default_is_mandatory": false },
+    { "code": "hr.min_headcount", "category": "human_resources", "subcategory": "team_size", "scoring_dimension": "human_resources", "default_is_mandatory": false },
+    { "code": "hr.key_experts", "category": "human_resources", "subcategory": "experts", "scoring_dimension": "human_resources", "default_is_mandatory": true },
+    { "code": "geo.state_office", "category": "geography", "subcategory": "local_presence", "scoring_dimension": "geographical", "default_is_mandatory": false },
+    { "code": "ops.infrastructure", "category": "operational", "subcategory": "facilities", "scoring_dimension": "other", "default_is_mandatory": false },
+    { "code": "com.emd", "category": "commercial", "subcategory": "security", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "com.tender_fee", "category": "commercial", "subcategory": "fee", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "com.pbg", "category": "commercial", "subcategory": "security", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "cmp.non_blacklisting", "category": "compliance", "subcategory": "declaration", "scoring_dimension": "other", "default_is_mandatory": true },
+    { "code": "cmp.land_border", "category": "compliance", "subcategory": "declaration", "scoring_dimension": "other", "default_is_mandatory": false }
+  ]
+}

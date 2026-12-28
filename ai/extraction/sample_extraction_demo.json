@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.0.0",
+  "tender_id": "00000000-0000-4000-8000-000000000201",
+  "source_document_hash": null,
+  "is_demo": true,
+  "identification": {
+    "title": "[DEMO] IT System Development and 24-Month Maintenance",
+    "title_evidence_page": 1,
+    "reference_no": "DEMO/MH/IT/2026/001",
+    "buyer": "Example State IT Department (DEMO)",
+    "department": "Information Technology",
+    "sector": "it_software",
+    "procurement_type": "services",
+    "country_code": "IN",
+    "region_code": "IN-MH"
+  },
+  "financial": {
+    "currency": "INR",
+    "estimated_value": {
+      "value": 25000000,
+      "raw_text": "Estimated Cost: INR 2.50 Crore",
+      "evidence_page": 2,
+      "clause_ref": "NIT 1.2",
+      "confidence": 0.96
+    },
+    "emd": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "confidence": null
+    },
+    "tender_fee": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "confidence": null
+    },
+    "pbg_percent": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "confidence": null
+    }
+  },
+  "dates": {
+    "timezone": "Asia/Kolkata",
+    "publication_date": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "has_explicit_time": false,
+      "confidence": null
+    },
+    "pre_bid_date": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "has_explicit_time": false,
+      "confidence": null
+    },
+    "query_deadline": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "has_explicit_time": false,
+      "confidence": null
+    },
+    "submission_deadline": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "has_explicit_time": false,
+      "confidence": null
+    },
+    "opening_date": {
+      "value": null,
+      "raw_text": null,
+      "evidence_page": null,
+      "clause_ref": null,
+      "has_explicit_time": false,
+      "confidence": null
+    }
+  },
+  "contract": {
+    "duration_months": 24,
+    "deliverables": ["Web application development", "24 months AMC"],
+    "payment_terms": null
+  },
+  "eligibility": {
+    "minimum_turnover": {
+      "value": 50000000,
+      "currency": "INR",
+      "metric_type": "average_annual",
+      "period_years": 3,
+      "financial_years": ["FY 2022-23", "FY 2023-24", "FY 2024-25"],
+      "scope": "total_turnover",
+      "evidence_page": 18,
+      "clause_ref": "Clause 4.2(a)",
+      "raw_text": "[DEMO TEXT] Average annual turnover of at least INR 5.00 Crore over the last three financial years."
+    },
+    "similar_projects": {
+      "count": 3,
+      "min_project_value": null,
+      "similarity_scope": "similar_it_system_development",
+      "period_years": 5,
+      "govt_only": true,
+      "evidence_page": 21,
+      "clause_ref": "Clause 4.3",
+      "raw_text": "[DEMO TEXT] At least 3 similar IT system projects for government or PSU clients."
+    },
+    "certifications": [
+      {
+        "cert_type": "ISO_27001",
+        "is_mandatory": true,
+        "evidence_page": 22,
+        "clause_ref": "Clause 4.5"
+      }
+    ]
+  },
+  "requirements": [
+    {
+      "taxonomy_code": "fin.avg_annual_turnover",
+      "title": "Minimum average annual turnover of ₹5 Cr (last 3 FY)",
+      "is_mandatory": true,
+      "operator": "gte",
+      "expected_numeric": 50000000,
+      "expected_unit": "INR",
+      "expected_text": null,
+      "period_years": 3,
+      "metric_type": "average_annual",
+      "financial_years": ["FY 2022-23", "FY 2023-24", "FY 2024-25"],
+      "clause_ref": "Clause 4.2(a)",
+      "evidence_page": 18,
+      "verbatim_text": "[DEMO TEXT] Bidder should have average annual turnover of at least INR 5.00 Crore over the last three financial years.",
+      "needs_review": false,
+      "confidence": 0.94
+    },
+    {
+      "taxonomy_code": "exp.similar_projects_count",
+      "title": "Three similar software development projects",
+      "is_mandatory": true,
+      "operator": "gte",
+      "expected_numeric": 3,
+      "expected_unit": "count",
+      "expected_text": "IT system projects for government or PSU clients",
+      "period_years": 5,
+      "metric_type": "similar_sector",
+      "financial_years": [],
+      "clause_ref": "Clause 4.3",
+      "evidence_page": 21,
+      "verbatim_text": "[DEMO TEXT] Bidder must have completed at least 3 similar IT system projects for government or PSU clients.",
+      "needs_review": true,
+      "confidence": 0.90
+    },
+    {
+      "taxonomy_code": "tech.iso_27001",
+      "title": "Valid ISO 27001 certification",
+      "is_mandatory": true,
+      "operator": "exists",
+      "expected_numeric": null,
+      "expected_unit": null,
+      "expected_text": "ISO_27001",
+      "period_years": null,
+      "metric_type": null,
+      "financial_years": [],
+      "clause_ref": "Clause 4.5",
+      "evidence_page": 22,
+      "verbatim_text": "[DEMO TEXT] Valid ISO/IEC 27001 certification on date of bid submission.",
+      "needs_review": true,
+      "confidence": 0.92
+    }
+  ],
+  "submission_documents": [
+    { "name": "Certificate of Incorporation", "form_code": "Annexure A", "is_mandatory": true, "evidence_page": 24 },
+    { "name": "Audited Financial Statements (3 FY)", "form_code": "Form FIN-1", "is_mandatory": true, "evidence_page": 25 }
+  ],
+  "evaluation_criteria": {
+    "method": "QCBS",
+    "technical_weight": 70,
+    "financial_weight": 30,
+    "min_technical_score": 70,
+    "evidence_page": 30
+  },
+  "boq_items": [],
+  "missing_fields": [
+    "financial.emd",
+    "financial.tender_fee",
+    "financial.pbg_percent",
+    "dates.publication_date",
+    "dates.pre_bid_date",
+    "dates.query_deadline",
+    "dates.submission_deadline",
+    "dates.opening_date"
+  ],
+  "conflicts": [],
+  "confidence": 0.92,
+  "warnings": ["DEMO ILLUSTRATIVE OUTPUT — not extracted from a real tender document."]
+}

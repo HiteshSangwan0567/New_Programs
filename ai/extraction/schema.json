@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bidsutra.example/schemas/tender-extraction-v1.json",
+  "title": "BidSutra Structured Tender Extraction v1",
+  "description": "Strict schema for evidence-backed extraction from permitted government tender documents. Never infer missing dates or financial amounts.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tender_id",
+    "is_demo",
+    "identification",
+    "financial",
+    "dates",
+    "eligibility",
+    "requirements",
+    "missing_fields",
+    "conflicts",
+    "confidence",
+    "warnings"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "monetaryField": {
+      "type": "object",
+      "required": ["value", "raw_text", "evidence_page", "clause_ref", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": ["number", "null"], "minimum": 0 },
+        "raw_text": { "type": ["string", "null"] },
+        "evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+        "clause_ref": { "type": ["string", "null"] },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "dateField": {
+      "type": "object",
+      "required": ["value", "raw_text", "evidence_page", "clause_ref", "has_explicit_time", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": ["string", "null"], "description": "ISO 8601 date or datetime string; null if absent or ambiguous." },
+        "raw_text": { "type": ["string", "null"] },
+        "evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+        "clause_ref": { "type": ["string", "null"] },
+        "has_explicit_time": { "type": "boolean" },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "requirementItem": {
+      "type": "object",
+      "required": [
+        "taxonomy_code",
+        "title",
+        "is_mandatory",
+        "verbatim_text",
+        "evidence_page",
+        "clause_ref",
+        "needs_review",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "taxonomy_code": { "type": "string", "minLength": 3 },
+        "title": { "type": "string", "minLength": 3 },
+        "is_mandatory": { "type": "boolean" },
+        "operator": {
+          "type": ["string", "null"],
+          "enum": ["gte", "lte", "eq", "in", "exists", "bool_true", "bool_false", "review", null]
+        },
+        "expected_numeric": { "type": ["number", "null"] },
+        "expected_unit": { "type": ["string", "null"] },
+        "expected_text": { "type": ["string", "null"] },
+        "period_years": { "type": ["integer", "null"], "minimum": 1, "maximum": 30 },
+        "metric_type": {
+          "type": ["string", "null"],
+          "enum": ["annual_each_year", "average_annual", "cumulative", "single_project", "similar_sector", "any_project", null]
+        },
+        "financial_years": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "clause_ref": { "type": ["string", "null"] },
+        "evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+        "verbatim_text": { "type": "string", "minLength": 1 },
+        "needs_review": { "type": "boolean" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "conflictItem": {
+      "type": "object",
+      "required": ["field_path", "description", "values_seen", "severity"],
+      "additionalProperties": false,
+      "properties": {
+        "field_path": { "type": "string" },
+        "description": { "type": "string" },
+        "values_seen": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["value", "source_label"],
+            "properties": {
+              "value": { "type": ["string", "number", "null"] },
+              "source_label": { "type": "string" },
+              "evidence_page": { "type": ["integer", "null"], "minimum": 1 }
+            }
+          }
+        },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "tender_id": { "type": "string", "minLength": 1 },
+    "source_document_hash": { "type": ["string", "null"] },
+    "is_demo": { "type": "boolean" },
+    "identification": {
+      "type": "object",
+      "required": ["title", "reference_no", "buyer", "sector", "procurement_type", "country_code"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": ["string", "null"] },
+        "title_evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+        "reference_no": { "type": ["string", "null"] },
+        "buyer": { "type": ["string", "null"] },
+        "department": { "type": ["string", "null"] },
+        "sector": { "type": ["string", "null"] },
+        "procurement_type": {
+          "type": ["string", "null"],
+          "enum": ["goods", "works", "services", "consultancy", null]
+        },
+        "country_code": { "type": "string", "minLength": 2, "maxLength": 2 },
+        "region_code": { "type": ["string", "null"] }
+      }
+    },
+    "financial": {
+      "type": "object",
+      "required": ["currency", "estimated_value", "emd", "tender_fee", "pbg_percent"],
+      "additionalProperties": false,
+      "properties": {
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "estimated_value": { "$ref": "#/$defs/monetaryField" },
+        "emd": { "$ref": "#/$defs/monetaryField" },
+        "tender_fee": { "$ref": "#/$defs/monetaryField" },
+        "pbg_percent": { "$ref": "#/$defs/monetaryField" }
+      }
+    },
+    "dates": {
+      "type": "object",
+      "required": ["timezone", "publication_date", "pre_bid_date", "query_deadline", "submission_deadline", "opening_date"],
+      "additionalProperties": false,
+      "properties": {
+        "timezone": { "type": "string" },
+        "publication_date": { "$ref": "#/$defs/dateField" },
+        "pre_bid_date": { "$ref": "#/$defs/dateField" },
+        "query_deadline": { "$ref": "#/$defs/dateField" },
+        "submission_deadline": { "$ref": "#/$defs/dateField" },
+        "opening_date": { "$ref": "#/$defs/dateField" }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duration_months": { "type": ["number", "null"], "minimum": 0 },
+        "deliverables": { "type": "array", "items": { "type": "string" } },
+        "payment_terms": { "type": ["string", "null"] }
+      }
+    },
+    "eligibility": {
+      "type": "object",
+      "required": ["minimum_turnover", "similar_projects", "certifications"],
+      "additionalProperties": false,
+      "properties": {
+        "minimum_turnover": {
+          "type": ["object", "null"],
+          "properties": {
+            "value": { "type": ["number", "null"], "minimum": 0 },
+            "currency": { "type": "string" },
+            "metric_type": { "type": ["string", "null"], "enum": ["annual_each_year", "average_annual", "cumulative", null] },
+            "period_years": { "type": ["integer", "null"], "minimum": 1 },
+            "financial_years": { "type": "array", "items": { "type": "string" } },
+            "scope": { "type": ["string", "null"], "description": "e.g., total_turnover vs consultancy_services_only" },
+            "evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+            "clause_ref": { "type": ["string", "null"] },
+            "raw_text": { "type": ["string", "null"] }
+          }
+        },
+        "similar_projects": {
+          "type": ["object", "null"],
+          "properties": {
+            "count": { "type": ["integer", "null"], "minimum": 1 },
+            "min_project_value": { "type": ["number", "null"], "minimum": 0 },
+            "similarity_scope": { "type": ["string", "null"] },
+            "period_years": { "type": ["integer", "null"], "minimum": 1 },
+            "govt_only": { "type": ["boolean", "null"] },
+            "evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+            "clause_ref": { "type": ["string", "null"] },
+            "raw_text": { "type": ["string", "null"] }
+          }
+        },
+        "certifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["cert_type", "is_mandatory"],
+            "properties": {
+              "cert_type": { "type": "string" },
+              "is_mandatory": { "type": "boolean" },
+              "evidence_page": { "type": ["integer", "null"], "minimum": 1 },
+              "clause_ref": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/requirementItem" }
+    },
+    "submission_documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "is_mandatory"],
+        "properties": {
+          "name": { "type": "string" },
+          "form_code": { "type": ["string", "null"] },
+          "is_mandatory": { "type": "boolean" },
+          "evidence_page": { "type": ["integer", "null"], "minimum": 1 }
+        }
+      }
+    },
+    "evaluation_criteria": {
+      "type": ["object", "null"],
+      "properties": {
+        "method": { "type": ["string", "null"] },
+        "technical_weight": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "financial_weight": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "min_technical_score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "evidence_page": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "boq_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["description"],
+        "properties": {
+          "item_no": { "type": ["string", "null"] },
+          "description": { "type": "string" },
+          "unit": { "type": ["string", "null"] },
+          "quantity": { "type": ["number", "null"], "minimum": 0 },
+          "estimated_rate": { "type": ["number", "null"], "minimum": 0 },
+          "evidence_page": { "type": ["integer", "null"], "minimum": 1 }
+        }
+      }
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/conflictItem" }
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
