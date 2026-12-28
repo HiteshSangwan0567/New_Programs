@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 from apps.api.config import get_settings
 from apps.api.middleware.auth import TenantContext, assert_role_allowed, get_tenant_context
 from apps.api.schemas.common import MemberRole
+from apps.api.services.postgres_store import get_postgres_repo
 from apps.api.services.store import _now_iso, get_store
 
 router = APIRouter(tags=["billing"])
@@ -105,12 +106,23 @@ async def handle_razorpay_webhook(
             detail="Missing provider event identifier.",
         )
 
+    pg = get_postgres_repo(settings.database_url)
+    event_type = str(payload.get("event", "unknown"))
+    if pg is not None:
+        outcome = pg.process_razorpay_webhook(
+            event_id=event_id,
+            event_type=event_type,
+            payload=payload,
+        )
+        if outcome == "duplicate_ignored":
+            return {"status": "duplicate_ignored", "event_id": event_id}
+        return {"status": "processed", "event_id": event_id, "event_type": event_type}
+
     store = get_store()
     with store.lock:
         if event_id in store.billing_webhook_events:
             return {"status": "duplicate_ignored", "event_id": event_id}
 
-        event_type = str(payload.get("event", "unknown"))
         sub_entity = payload.get("payload", {}).get("subscription", {}).get("entity", {})
         notes = sub_entity.get("notes", {}) if isinstance(sub_entity, dict) else {}
         org_id = notes.get("organisation_id")

@@ -8,6 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from apps.api.config import get_settings
 from apps.api.middleware.auth import (
     AuthenticatedUser,
     TenantContext,
@@ -18,6 +19,7 @@ from apps.api.middleware.auth import (
 )
 from apps.api.schemas.api import SavedSearchCreateRequest, TenderSummary
 from apps.api.schemas.common import MemberRole
+from apps.api.services.postgres_store import get_postgres_repo
 from apps.api.services.store import _now_iso, get_store
 
 router = APIRouter(tags=["tenders"])
@@ -97,6 +99,26 @@ def search_tenders(
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict:
     """Public/authenticated discovery with phrase/exclusion search and facet filters."""
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None and not exclude and not ref_no and min_value is None and max_value is None:
+        pg_res = pg.search_tenders(
+            q=q,
+            sector=sector,
+            region_code=state,
+            include_demo=include_demo,
+            deadline_days=deadline_days,
+            page=page,
+            page_size=page_size,
+        )
+        return {
+            **pg_res,
+            "authenticated": user is not None,
+            "coverage_disclosure": (
+                "v1 scope: Maharashtra eTender & CPPP (live PostgreSQL FTS; demo records clearly labelled)."
+            ),
+            "disclaimer": "Official portal documents prevail. Verify eligibility and deadlines directly at the source URL.",
+        }
+
     store = get_store()
     now = datetime.now(UTC)
     results: list[dict] = []
@@ -164,6 +186,13 @@ def get_tender_detail(
     tender_id: str,
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        detail = pg.get_tender_detail(tender_id, include_requirements=user is not None)
+        if not detail:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tender not found.")
+        return detail
+
     store = get_store()
     row = store.tenders.get(tender_id)
     if not row or row["status"] == "draft":

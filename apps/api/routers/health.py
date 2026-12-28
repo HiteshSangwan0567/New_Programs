@@ -2,24 +2,37 @@
 
 from __future__ import annotations
 
+import psycopg
 from fastapi import APIRouter
 
 from apps.api.config import get_settings
+from apps.api.services.postgres_store import get_postgres_repo
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
 def health_check() -> dict:
-    """Liveness endpoint returning Milestone 1 service metadata."""
+    """Liveness endpoint returning Milestone 8 service metadata and live DB status."""
     settings = get_settings()
+    pg = get_postgres_repo(settings.database_url)
+    db_status: dict | None = None
+    storage_mode = "in_memory_demo"
+    if pg is not None:
+        try:
+            db_status = pg.ping()
+            storage_mode = "postgres_live"
+        except (psycopg.Error, OSError, ValueError) as exc:
+            db_status = {"ok": False, "error": type(exc).__name__}
+            storage_mode = "postgres_error"
     return {
-        "status": "ok",
+        "status": "ok" if (db_status is None or db_status.get("ok")) else "degraded",
         "service": settings.app_name,
         "version": settings.version,
         "env": settings.app_env,
-        "milestone": 6,
-        "storage_mode": "in_memory_demo" if not settings.database_url else "postgres_configured",
+        "milestone": 8,
+        "storage_mode": storage_mode,
+        "database": db_status,
         "demo_data_enabled": settings.enable_demo_data,
     }
 

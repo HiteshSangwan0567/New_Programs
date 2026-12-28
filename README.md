@@ -49,11 +49,15 @@ These defaults reflect the recommended blueprint configuration and can be adjust
   - **48 / 48** API operations from [07_API_SPECIFICATION.md](docs/07_API_SPECIFICATION.md) registered and verified in OpenAPI.
 - **Milestone 7 (Complete — live `psycopg` v3 PostgreSQL adapter & full-stack Docker):**
   - Parameterized [postgres_store.py](apps/api/services/postgres_store.py) implementing real `tsvector` Full-Text Search, tenant-scoped company profiles/snapshots, transactional checklist creation, and DB-level idempotent webhook inserts.
-  - Live integration test suite ([test_postgres_integration.py](apps/api/tests/test_postgres_integration.py)) wired into GitHub Actions CI against `pgvector/pgvector:pg16`.
+  - Live integration test suite ([test_postgres_integration.py](apps/api/tests/test_postgres_integration.py)) wired into GitHub Actions CI against `pgvector/pgvector:pg16` (green on `c045969`).
   - Standalone multi-stage [apps/web/Dockerfile](apps/web/Dockerfile) and full-stack [docker-compose.yml](docker-compose.yml) (`--profile full`).
-- **External Go-Live Prerequisites (not automated):**
+- **Milestone 8 (Complete — live FastAPI → PostgreSQL routing & HTTP E2E):**
+  - Setting `DATABASE_URL` automatically switches `/health`, `/auth/*`, `/companies` (create/list/get/match), `/tenders` (real `search_vector` FTS + gated detail), `/tenders/{id}/save`, `/saved-tenders`, `/billing/plans`, `/webhooks/razorpay`, and `TenantContext` guards to `postgres_live` mode.
+  - Verified end-to-end against live `uvicorn` + Docker `pgvector/pgvector:pg16` (health, plans, FTS, anon gating, cross-tenant `403`, persisted match, auto-checklist save, auth unlock).
+- **External Go-Live Prerequisites (outside repo):**
   - Legal/ToS verification before enabling CPPP & Maharashtra eTender connectors (`docs/04_DATA_SOURCE_REGISTER.md`).
-  - Connecting live `psycopg` / Supabase Auth / Storage, LLM API key, `RESEND_API_KEY`, and `RAZORPAY_*` secrets.
+  - Provisioning Supabase Auth JWKS/SSR + private Storage buckets, `LLM_API_KEY`, `RESEND_API_KEY`, and `RAZORPAY_*` secrets.
+  - Completing remaining secondary PostgreSQL route adapters (experience/certs/docs/admin/notifications/overrides) before removing `in_memory_demo` fallback in production.
   - Curating 100 permitted gold-standard PDFs and completing Privacy Policy / Terms / DPDP legal review before accepting payments.
 
 ## Repository Layout

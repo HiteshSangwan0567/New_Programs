@@ -38,8 +38,8 @@ def test_health_payload() -> None:
     payload = health_check()
     assert payload["status"] == "ok"
     assert payload["service"] == "BidSutra"
-    assert payload["milestone"] == 6
-    assert payload["storage_mode"] in {"in_memory_demo", "postgres_configured"}
+    assert payload["milestone"] == 8
+    assert payload["storage_mode"] in {"in_memory_demo", "postgres_live", "postgres_configured"}
 
 
 def test_sources_payload_defaults_disabled() -> None:

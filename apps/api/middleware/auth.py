@@ -18,6 +18,7 @@ from fastapi import Depends, Header, HTTPException, status
 
 from apps.api.config import get_settings
 from apps.api.schemas.common import MemberRole
+from apps.api.services.postgres_store import get_postgres_repo
 from apps.api.services.store import get_store
 
 
@@ -95,8 +96,11 @@ def verify_hs256_jwt(
 
 
 def _user_from_claims(claims: dict) -> AuthenticatedUser:
-    store = get_store()
-    db_user = store.users.get(claims["sub"])
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        db_user = pg.get_user(claims["sub"])
+    else:
+        db_user = get_store().users.get(claims["sub"])
     # Platform admin comes strictly from persisted user record, NEVER JWT claim.
     return AuthenticatedUser(
         user_id=claims["sub"],
@@ -145,8 +149,12 @@ def get_tenant_context(
     x_organisation_id: str | None = Header(default=None),
 ) -> TenantContext:
     """Resolve active organisation and verify caller membership (prevents cross-tenant access)."""
-    store = get_store()
-    memberships = store.get_user_memberships(user.user_id)
+    pg = get_postgres_repo(get_settings().database_url)
+    memberships = (
+        pg.get_user_memberships(user.user_id)
+        if pg is not None
+        else get_store().get_user_memberships(user.user_id)
+    )
     if not memberships:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

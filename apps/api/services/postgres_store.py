@@ -471,3 +471,324 @@ class PostgresRepository:
             inserted = cur.fetchone() is not None
             conn.commit()
             return inserted
+
+    def get_user(self, user_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id::text, email, full_name, is_platform_admin, created_at
+                FROM public.users WHERE id = %s
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if row:
+                row["created_at"] = _iso(row["created_at"])
+            return row
+
+    def get_user_memberships(self, user_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT m.organisation_id::text, o.name AS organisation_name, m.role
+                FROM public.organisation_members m
+                JOIN public.organisations o ON o.id = m.organisation_id
+                WHERE m.user_id = %s
+                ORDER BY m.created_at ASC
+                """,
+                (user_id,),
+            )
+            return list(cur.fetchall())
+
+    def get_plan_for_org(self, organisation_id: str) -> dict[str, Any]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT p.code, p.name, p.currency_code, p.monthly_price, p.annual_price, p.entitlements
+                FROM public.subscriptions s
+                JOIN public.plans p ON p.code = s.plan_code
+                WHERE s.organisation_id = %s
+                ORDER BY s.created_at DESC
+                LIMIT 1
+                """,
+                (organisation_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                cur.execute(
+                    "SELECT code, name, currency_code, monthly_price, annual_price, entitlements FROM public.plans WHERE code = 'free'"
+                )
+                row = cur.fetchone()
+            assert row is not None
+            return {
+                **row,
+                "monthly_price": float(row["monthly_price"]),
+                "annual_price": float(row["annual_price"]),
+            }
+
+    def list_plans(self) -> list[dict[str, Any]]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT code, name, currency_code, monthly_price, annual_price, entitlements
+                FROM public.plans
+                WHERE is_active = true
+                ORDER BY monthly_price ASC
+                """
+            )
+            return [
+                {
+                    **row,
+                    "monthly_price": float(row["monthly_price"]),
+                    "annual_price": float(row["annual_price"]),
+                    "recommended": row["code"] == "professional",
+                }
+                for row in cur.fetchall()
+            ]
+
+    def get_company(self, company_id: str, organisation_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id::text, organisation_id::text, legal_name, primary_sector, sectors,
+                       country_code, state_code, currency_code, annual_turnover, avg_turnover_3y,
+                       consultancy_turnover, net_worth, years_experience, employee_count,
+                       govt_project_count, has_gst, has_pan, is_blacklisted, branch_states, is_demo
+                FROM public.company_profiles
+                WHERE id = %s AND organisation_id = %s
+                """,
+                (company_id, organisation_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {
+                **row,
+                "annual_turnover": _float_or_none(row["annual_turnover"]),
+                "avg_turnover_3y": _float_or_none(row["avg_turnover_3y"]),
+                "consultancy_turnover": _float_or_none(row["consultancy_turnover"]),
+                "net_worth": _float_or_none(row["net_worth"]),
+                "years_experience": _float_or_none(row["years_experience"]),
+            }
+
+    def get_tender_detail(self, tender_id: str, *, include_requirements: bool) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT t.id::text, t.title, t.reference_no, coalesce(b.name, 'Unknown Buyer') AS buyer_name,
+                       ds.code AS source_code, t.official_url, t.description, t.sector, t.procurement_type,
+                       t.country_code, t.region_code, t.currency_code, t.estimated_value,
+                       t.emd_amount, t.tender_fee, t.published_at, t.pre_bid_at,
+                       t.submission_deadline_at, t.status, t.quality_score, t.verification_status,
+                       t.last_verified_at, t.is_demo
+                FROM public.tenders t
+                JOIN public.data_sources ds ON ds.id = t.primary_source_id
+                LEFT JOIN public.buyers b ON b.id = t.buyer_id
+                WHERE t.id = %s AND t.status <> 'draft'
+                """,
+                (tender_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+
+            cur.execute(
+                "SELECT count(*)::int AS cnt FROM public.tender_requirements WHERE tender_id = %s",
+                (tender_id,),
+            )
+            req_count_row = cur.fetchone()
+            req_count = req_count_row["cnt"] if req_count_row else 0
+
+            reqs: list[dict[str, Any]] = []
+            events: list[dict[str, Any]] = []
+            if include_requirements:
+                cur.execute(
+                    """
+                    SELECT id::text, taxonomy_code, title, clause_ref, source_page AS evidence_page,
+                           verbatim_text, operator, expected_numeric, expected_unit, expected_text,
+                           is_mandatory, needs_review
+                    FROM public.tender_requirements WHERE tender_id = %s
+                    """,
+                    (tender_id,),
+                )
+                for r in cur.fetchall():
+                    reqs.append({**r, "expected_numeric": _float_or_none(r["expected_numeric"])})
+
+                cur.execute(
+                    """
+                    SELECT id::text, event_type, field_name, old_value, new_value, source_page,
+                           summary, detected_at
+                    FROM public.tender_events WHERE tender_id = %s ORDER BY detected_at DESC
+                    """,
+                    (tender_id,),
+                )
+                for ev in cur.fetchall():
+                    events.append({**ev, "detected_at": _iso(ev["detected_at"])})
+
+            return {
+                **row,
+                "estimated_value": _float_or_none(row["estimated_value"]),
+                "emd_amount": _float_or_none(row["emd_amount"]),
+                "tender_fee": _float_or_none(row["tender_fee"]),
+                "published_at": _iso(row["published_at"]),
+                "pre_bid_at": _iso(row["pre_bid_at"]),
+                "submission_deadline_at": _iso(row["submission_deadline_at"]),
+                "last_verified_at": _iso(row["last_verified_at"]),
+                "amendment_count": len(events),
+                "requirements_gated": not include_requirements,
+                "requirements_count": req_count,
+                "requirements": reqs,
+                "events": events,
+                "disclaimer": (
+                    "BidSutra is an independent private information service. Official tender "
+                    "documents prevail over extracted summaries."
+                ),
+            }
+
+    def save_assessment(
+        self,
+        *,
+        organisation_id: str,
+        company_id: str,
+        tender_id: str,
+        result: dict[str, Any],
+        is_demo: bool = False,
+    ) -> str:
+        assessment_id = str(uuid.uuid4())
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT coalesce(max(assessment_version), 0) + 1 AS next_ver
+                FROM public.eligibility_assessments
+                WHERE tender_id = %s AND company_id = %s
+                """,
+                (tender_id, company_id),
+            )
+            ver_row = cur.fetchone()
+            next_ver = ver_row["next_ver"] if ver_row else 1
+
+            cur.execute(
+                """
+                INSERT INTO public.eligibility_assessments (
+                    id, organisation_id, company_id, tender_id, assessment_version, engine_version,
+                    decision, weighted_score, coverage_percent, dimension_scores,
+                    mandatory_failures_count, unknown_count, review_count, recommendation_text, is_demo
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s::jsonb,
+                    %s, %s, %s, %s, %s
+                )
+                """,
+                (
+                    assessment_id,
+                    organisation_id,
+                    company_id,
+                    tender_id,
+                    next_ver,
+                    result["engine_version"],
+                    result["decision"],
+                    result["weighted_score"],
+                    result["coverage_percent"],
+                    json.dumps(result["dimension_scores"]),
+                    result["mandatory_failures_count"],
+                    result["unknown_count"],
+                    result["review_count"],
+                    result["recommendation_text"],
+                    is_demo,
+                ),
+            )
+            conn.commit()
+            return assessment_id
+
+    def list_saved_tenders(self, organisation_id: str, stage: str | None = None) -> list[dict[str, Any]]:
+        params: list[Any] = [organisation_id]
+        stage_sql = ""
+        if stage:
+            stage_sql = "AND s.stage = %s"
+            params.append(stage)
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT s.id::text, s.organisation_id::text, s.company_id::text, s.tender_id::text,
+                       t.title AS tender_title, t.submission_deadline_at, s.stage,
+                       s.assigned_to::text, s.notes, s.created_at
+                FROM public.saved_tenders s
+                JOIN public.tenders t ON t.id = s.tender_id
+                WHERE s.organisation_id = %s {stage_sql}
+                ORDER BY s.created_at DESC
+                """,
+                params,
+            )
+            return [
+                {
+                    **row,
+                    "submission_deadline_at": _iso(row["submission_deadline_at"]),
+                    "created_at": _iso(row["created_at"]),
+                }
+                for row in cur.fetchall()
+            ]
+
+    def process_razorpay_webhook(
+        self,
+        *,
+        event_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> str:
+        """Atomically record verified Razorpay webhook and reconcile subscription state."""
+        sub_entity = payload.get("payload", {}).get("subscription", {}).get("entity", {})
+        notes = sub_entity.get("notes", {}) if isinstance(sub_entity, dict) else {}
+        org_id = notes.get("organisation_id")
+        plan_code = notes.get("plan_code")
+
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.billing_webhook_events (
+                    provider, provider_event_id, event_type, signature_verified, payload, processed_at
+                ) VALUES ('razorpay', %s, %s, true, %s::jsonb, now())
+                ON CONFLICT (provider_event_id) DO NOTHING
+                RETURNING id
+                """,
+                (event_id, event_type, json.dumps(payload)),
+            )
+            if cur.fetchone() is None:
+                conn.commit()
+                return "duplicate_ignored"
+
+            if org_id and event_type in {"subscription.activated", "subscription.charged"}:
+                cur.execute("SELECT 1 FROM public.organisations WHERE id = %s", (org_id,))
+                if cur.fetchone() and plan_code:
+                    cur.execute("SELECT 1 FROM public.plans WHERE code = %s", (plan_code,))
+                    if cur.fetchone():
+                        cur.execute(
+                            """
+                            UPDATE public.subscriptions
+                            SET plan_code = %s, status = 'active', razorpay_subscription_id = %s
+                            WHERE organisation_id = %s
+                            """,
+                            (plan_code, sub_entity.get("id"), org_id),
+                        )
+                        cur.execute(
+                            """
+                            INSERT INTO public.audit_logs (organisation_id, action, resource_type, metadata)
+                            VALUES (%s, %s, 'subscription', %s::jsonb)
+                            """,
+                            (org_id, f"billing.webhook.{event_type}", json.dumps({"event_id": event_id})),
+                        )
+            conn.commit()
+            return "processed"
+
+
+_PG_REPO_CACHE: dict[str, PostgresRepository] = {}
+
+
+def get_postgres_repo(database_url: str) -> PostgresRepository | None:
+    """Return cached PostgresRepository when DATABASE_URL is configured, else None."""
+    if not database_url:
+        return None
+    repo = _PG_REPO_CACHE.get(database_url)
+    if repo is None:
+        repo = PostgresRepository(database_url)
+        _PG_REPO_CACHE[database_url] = repo
+    return repo

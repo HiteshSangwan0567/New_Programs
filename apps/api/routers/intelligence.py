@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from apps.api.config import get_settings
 from apps.api.middleware.auth import TenantContext, assert_role_allowed, get_tenant_context
 from apps.api.schemas.api import (
     ChecklistItemUpdateRequest,
@@ -16,6 +17,7 @@ from apps.api.schemas.api import (
 )
 from apps.api.schemas.common import MemberRole
 from apps.api.services.eligibility_engine import assess_tender
+from apps.api.services.postgres_store import get_postgres_repo
 from apps.api.services.store import _now_iso, get_store
 
 router = APIRouter(tags=["intelligence"])
@@ -30,6 +32,35 @@ def run_company_match(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        company_snap = pg.build_company_snapshot(company_id, ctx.organisation_id)
+        if not company_snap:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        tender_ids = (
+            [body.tender_id]
+            if body.tender_id
+            else [t["id"] for t in pg.search_tenders(page_size=50)["items"]]
+        )
+        pg_created: list[dict] = []
+        for tid in tender_ids:
+            tender_snap = pg.build_tender_snapshot(tid)
+            if not tender_snap:
+                if body.tender_id:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tender not found.")
+                continue
+            result = assess_tender(company_snap, tender_snap)
+            dumped = result.model_dump(mode="json")
+            aid = pg.save_assessment(
+                organisation_id=ctx.organisation_id,
+                company_id=company_id,
+                tender_id=tid,
+                result=dumped,
+            )
+            pg_created.append({"id": aid, "tender_title": tender_snap.title, **dumped})
+        pg_created.sort(key=lambda r: r["weighted_score"], reverse=True)
+        return {"items": pg_created, "total": len(pg_created)}
+
     store = get_store()
     company_snap = store.build_company_snapshot(company_id, ctx.organisation_id)
     if not company_snap:
@@ -141,6 +172,17 @@ def save_tender(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        if not pg.get_tender_detail(tender_id, include_requirements=False):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tender not found.")
+        return pg.save_tender_with_checklist(
+            organisation_id=ctx.organisation_id,
+            tender_id=tender_id,
+            company_id=body.company_id,
+            saved_by=ctx.user.user_id,
+        )
+
     store = get_store()
     tender = store.tenders.get(tender_id)
     if not tender:
@@ -210,6 +252,10 @@ def list_saved_tenders(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
     stage: str | None = None,
 ) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        items = pg.list_saved_tenders(ctx.organisation_id, stage=stage)
+        return {"items": items, "total": len(items)}
     store = get_store()
     items = [s for s in store.saved_tenders.values() if s["organisation_id"] == ctx.organisation_id]
     if stage:
@@ -301,7 +347,8 @@ def get_calendar_events(ctx: Annotated[TenantContext, Depends(get_tenant_context
 
 @router.get("/billing/plans")
 def list_billing_plans() -> dict:
-    store = get_store()
+    pg = get_postgres_repo(get_settings().database_url)
+    items = pg.list_plans() if pg is not None else list(get_store().plans.values())
     return {
         "currency": "INR",
         "gst_note": "Prices exclude applicable GST.",
@@ -311,7 +358,7 @@ def list_billing_plans() -> dict:
             "seat_cap": 20,
             "note": "Available only once covered features & verified sources are live.",
         },
-        "items": list(store.plans.values()),
+        "items": items,
     }
 
 

@@ -18,6 +18,7 @@ from apps.api.schemas.api import (
     ExperienceCreateRequest,
 )
 from apps.api.schemas.common import MemberRole
+from apps.api.services.postgres_store import get_postgres_repo
 from apps.api.services.store import _now_iso, get_store
 
 router = APIRouter(prefix="/companies", tags=["companies"])
@@ -44,6 +45,22 @@ def create_company(
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
     assert_role_allowed(ctx.member_role, WRITE_ROLES)
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        plan = pg.get_plan_for_org(ctx.organisation_id)
+        max_profiles = int(plan["entitlements"].get("company_profiles", 1))
+        existing_count = len(pg.list_companies(ctx.organisation_id))
+        if existing_count >= max_profiles:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=f"Plan company profile limit ({max_profiles}) reached.",
+            )
+        return pg.create_company(
+            organisation_id=ctx.organisation_id,
+            actor_user_id=ctx.user.user_id,
+            data=body.model_dump(),
+        )
+
     store = get_store()
     with store.lock:
         plan = store.get_plan_for_org(ctx.organisation_id)
@@ -80,6 +97,10 @@ def create_company(
 
 @router.get("")
 def list_companies(ctx: Annotated[TenantContext, Depends(get_tenant_context)]) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        items = pg.list_companies(ctx.organisation_id)
+        return {"items": items, "total": len(items)}
     store = get_store()
     items = [c for c in store.companies.values() if c["organisation_id"] == ctx.organisation_id]
     return {"items": items, "total": len(items)}
@@ -90,6 +111,12 @@ def get_company(
     company_id: str,
     ctx: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict:
+    pg = get_postgres_repo(get_settings().database_url)
+    if pg is not None:
+        comp = pg.get_company(company_id, ctx.organisation_id)
+        if not comp:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company profile not found.")
+        return {**comp, "experience": [], "certifications": [], "documents": []}
     comp = _require_company(company_id, ctx.organisation_id)
     store = get_store()
     exps = [
