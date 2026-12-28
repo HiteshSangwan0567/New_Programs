@@ -47,6 +47,14 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/seed/001_seed_plans_and_sources.sql
           psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/seed/002_dev_demo_data.sql
           psql -h 127.0.0.1 -U postgres -d bidsutra -v ON_ERROR_STOP=1 -f database/tests/test_rls_isolation.sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --upgrade pip && pip install fastapi pydantic uvicorn "psycopg[binary]>=3.2" pytest
+      - name: Run live PostgresRepository integration tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/bidsutra
+        run: python3 -m pytest -v apps/api/tests/test_postgres_integration.py
 
   web-build:
     runs-on: ubuntu-latest

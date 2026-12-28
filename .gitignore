@@ -24,6 +24,7 @@ node_modules/
 out/
 coverage/
 .turbo/
+*.tsbuildinfo
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*

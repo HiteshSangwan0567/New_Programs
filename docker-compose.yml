@@ -1,4 +1,6 @@
--- BidSutra Milestone 2: Standalone PostgreSQL 16 + pgvector local dev stack
+# BidSutra local development stack
+# Database only:   docker compose up -d postgres
+# Full stack:      docker compose --profile full up --build
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -21,6 +23,34 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/bidsutra
+      ENABLE_DEMO_DATA: "true"
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    profiles: ["full"]
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
 
 volumes:
   bidsutra_pgdata:

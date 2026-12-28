@@ -44,9 +44,13 @@ These defaults reflect the recommended blueprint configuration and can be adjust
   - HTML-escaped daily morning digest builder & Resend boundary ([workers/notifications/digest.py](workers/notifications/digest.py)).
   - Notification inbox/preferences routes ([notifications.py](apps/api/routers/notifications.py)), server-priced Razorpay checkout & constant-time HMAC-SHA256 idempotent webhooks ([billing.py](apps/api/routers/billing.py)).
 - **Milestone 6 (Complete — CI, container, web trust pages & 48/48 API parity):**
-  - GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) covering specs, lint, pytest, Postgres 16 RLS tests, and Next.js build.
+  - GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) covering specs, lint, pytest, Postgres 16 RLS tests, and Next.js build (green on `82bfdf2`).
   - Non-root API container ([apps/api/Dockerfile](apps/api/Dockerfile)); `/security` and `/about` pages in `apps/web/`.
   - **48 / 48** API operations from [07_API_SPECIFICATION.md](docs/07_API_SPECIFICATION.md) registered and verified in OpenAPI.
+- **Milestone 7 (Complete — live `psycopg` v3 PostgreSQL adapter & full-stack Docker):**
+  - Parameterized [postgres_store.py](apps/api/services/postgres_store.py) implementing real `tsvector` Full-Text Search, tenant-scoped company profiles/snapshots, transactional checklist creation, and DB-level idempotent webhook inserts.
+  - Live integration test suite ([test_postgres_integration.py](apps/api/tests/test_postgres_integration.py)) wired into GitHub Actions CI against `pgvector/pgvector:pg16`.
+  - Standalone multi-stage [apps/web/Dockerfile](apps/web/Dockerfile) and full-stack [docker-compose.yml](docker-compose.yml) (`--profile full`).
 - **External Go-Live Prerequisites (not automated):**
   - Legal/ToS verification before enabling CPPP & Maharashtra eTender connectors (`docs/04_DATA_SOURCE_REGISTER.md`).
   - Connecting live `psycopg` / Supabase Auth / Storage, LLM API key, `RESEND_API_KEY`, and `RAZORPAY_*` secrets.

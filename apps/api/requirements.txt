@@ -1,8 +1,8 @@
 fastapi>=0.115.0
 pydantic>=2.7.0
 uvicorn>=0.30.0
-# Planned for Milestones 2-5 (uncomment when those subsystems are implemented):
-# psycopg[binary]>=3.2
+psycopg[binary]>=3.2
+# Planned for cloud integrations (uncomment when those secrets/adapters are wired):
 # supabase>=2.9
 # pymupdf>=1.24
 # pytesseract>=0.3.13
