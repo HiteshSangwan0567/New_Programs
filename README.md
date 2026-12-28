@@ -60,6 +60,12 @@ These defaults reflect the recommended blueprint configuration and can be adjust
   - Added fail-closed `APP_ENV=production` guard in [main.py](apps/api/main.py) refusing startup without `DATABASE_URL`.
   - Fixed GitHub Actions CI `python-and-specs` dependency install in [.github/workflows/ci.yml](.github/workflows/ci.yml) to install `apps/api/requirements.txt` (including `psycopg`).
   - Verified: `make check` (`38 passed, 1 skipped`), `test_postgres_integration.py` (`1 passed`), and full live `uvicorn` + Postgres 16 HTTP E2E across all domains including cross-tenant `404`, non-admin `403`, webhook HMAC + replay idempotency, and honest `501` unconfigured storage/Razorpay guards.
+- **Milestone 10 (Complete — ops CLI, production preflight, legal drafts & public trust pages):**
+  - Added unified background worker CLI ([workers/cli.py](workers/cli.py)) supporting `eval-gold`, `diff-snapshots`, and `preview-digest`, plus manual workflow template ([scheduled-jobs.yml](.github/workflows/scheduled-jobs.yml)).
+  - Added fail-closed production environment validator ([scripts/preflight_check.py](scripts/preflight_check.py)) checking `APP_ENV`, `DATABASE_URL`, JWT secret strength, disabled demo data, explicit `CORS_ORIGINS`, and `PORTAL_TERMS_REVIEWED` gating.
+  - Added counsel-review draft legal pack under `docs/legal/` ([PRIVACY_POLICY_DRAFT.md](docs/legal/PRIVACY_POLICY_DRAFT.md), [TERMS_OF_SERVICE_DRAFT.md](docs/legal/TERMS_OF_SERVICE_DRAFT.md), [DATA_RETENTION_AND_BREACH_POLICY.md](docs/legal/DATA_RETENTION_AND_BREACH_POLICY.md)).
+  - Added `/privacy`, `/terms`, and `/help` pages in `apps/web/` linked from the site footer.
+  - Added unit tests ([test_milestone10_ops.py](apps/api/tests/test_milestone10_ops.py)): `make check` now reports **41 passed, 1 skipped**.
 - **External Go-Live Prerequisites (outside repo):**
   - Legal/ToS verification before enabling CPPP & Maharashtra eTender connectors (`docs/04_DATA_SOURCE_REGISTER.md`).
   - Provisioning Supabase Auth JWKS/SSR + private Storage buckets, `LLM_API_KEY`, `RESEND_API_KEY`, and `RAZORPAY_*` secrets.

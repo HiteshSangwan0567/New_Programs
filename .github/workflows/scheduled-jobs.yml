@@ -1,0 +1,36 @@
+name: Scheduled Jobs (Manual / Template)
+
+# Intentionally restricted to workflow_dispatch until live portal terms review
+# and production secrets (DATABASE_URL, RESEND_API_KEY) are provisioned.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Worker job to preview"
+        required: true
+        type: choice
+        options:
+          - preview-digest
+          - preflight-check
+
+permissions:
+  contents: read
+
+jobs:
+  run-job:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --upgrade pip && pip install -r apps/api/requirements.txt
+      - name: Run selected job
+        env:
+          APP_ENV: ${{ vars.APP_ENV || 'development' }}
+        run: |
+          if [ "${{ inputs.job }}" = "preview-digest" ]; then
+            python3 -m workers.cli preview-digest --format json
+          else
+            python3 scripts/preflight_check.py
+          fi

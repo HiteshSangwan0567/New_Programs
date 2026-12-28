@@ -16,6 +16,9 @@ export function SiteFooter() {
         <div className="footer-links">
           <Link href="/data-sources">Data Sources</Link>
           <Link href="/security">Security</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+          <Link href="/help">Help</Link>
           <Link href="/about">About</Link>
           <Link href="/billing">Pricing</Link>
           <Link href="/admin">Admin</Link>
